@@ -1,0 +1,788 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Formation">
+<meta name="theme-color" content="#0f1a2b">
+<title>Zugformation</title>
+<style>
+:root{--bg:#f3f4f6;--card:#fff;--ink:#141a22;--mute:#5d6673;--line:#dfe3e8;--top:#0f1a2b;--topink:#fff;--red:#d8232a;--first:#f6c21c;--second:#e9edf2;--wr:#d8232a;--lk:#3a4250;--ok:#1f8a4c;--warn:#b25b00}
+@media (prefers-color-scheme:dark){:root{--bg:#0b111a;--card:#151d29;--ink:#e8edf3;--mute:#9aa5b3;--line:#273243;--second:#c9d1db;--lk:#5b6474}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;overflow-x:hidden;padding-bottom:env(safe-area-inset-bottom)}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+h1,h2,h3{margin:0;line-height:1.15}
+.mute{color:var(--mute)}
+.small{font-size:13px}
+</style>
+</head>
+<body>
+
+<style>
+header{background:var(--top);color:var(--topink);position:sticky;top:0;z-index:5;padding:calc(10px + env(safe-area-inset-top)) 14px 0}
+header h1{font-size:20px;font-weight:700;display:flex;align-items:center;gap:8px}
+header h1 b{background:var(--red);border-radius:4px;padding:1px 6px;font-size:14px}
+nav{display:flex;gap:2px;margin-top:10px;overflow-x:auto}
+nav button{flex:1 0 auto;background:none;border:0;color:#b9c4d3;padding:10px 8px;border-bottom:3px solid transparent;font-weight:600;min-height:44px}
+nav button.on{color:#fff;border-color:var(--red)}
+main{max-width:860px;margin:0 auto;padding:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+input[type=text],input[type=url],input[type=date],input[type=number],select{border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:10px;min-height:44px;font-size:16px;width:100%}
+.btn{border:0;border-radius:8px;padding:10px 14px;min-height:44px;background:var(--top);color:#fff;font-weight:600}
+.btn.alt{background:var(--second);color:#141a22}
+.btn.red{background:var(--red)}
+.chip{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:8px 12px;min-height:40px;font-size:14px}
+.chip.on{background:var(--top);color:#fff;border-color:var(--top)}
+.hidden{display:none!important}
+.notice{border-left:4px solid var(--warn);background:var(--card);padding:10px 12px;border-radius:8px;margin-bottom:12px;font-size:14px}
+.notice.err{border-color:var(--red)}
+</style>
+<header>
+  <h1><b>F</b> Zugformation</h1>
+  <nav id="tabs">
+    <button data-t="dep" class="on">Abfahrten</button>
+    <button data-t="train">Zug</button>
+    <button data-t="coll">Sammlung</button>
+    <button data-t="set">Einstellungen</button>
+  </nav>
+</header>
+
+<main>
+<div id="setupHint" class="notice hidden">Noch keine Verbindung eingerichtet. Unter <b>Einstellungen</b> Key oder Worker-URL eintragen, oder den Demo-Modus einschalten.</div>
+
+<!-- ABFAHRTEN -->
+<style>
+.sugg{position:relative}
+.sugg ul{list-style:none;margin:4px 0 0;padding:0;position:absolute;left:0;right:0;background:var(--card);border:1px solid var(--line);border-radius:8px;z-index:4;max-height:260px;overflow:auto}
+.sugg li{padding:12px;border-bottom:1px solid var(--line);cursor:pointer}
+.dep{display:block;width:100%;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:8px}
+.dep .top{display:flex;gap:10px;align-items:baseline}
+.dep .time{font-weight:700;font-size:18px;font-variant-numeric:tabular-nums}
+.dep .delay{color:var(--red);font-weight:700;font-size:14px}
+.dep .line{background:var(--top);color:#fff;border-radius:4px;padding:1px 6px;font-weight:700;font-size:14px}
+.dep .dest{flex:1;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dep .trk{font-weight:700;white-space:nowrap}
+.dep .trk.chg{color:var(--red)}
+.dep .fo{margin-top:8px;min-height:24px;font-size:13px;color:var(--mute)}
+.dep .hint{margin-top:4px;font-size:13px;font-weight:600;color:var(--ink)}
+.dep .warn{color:var(--warn);font-weight:600}
+</style>
+<section id="v-dep">
+  <div class="card">
+    <div class="sugg">
+      <input id="stIn" type="text" placeholder="Bahnhof suchen, z.B. Olten" autocomplete="off">
+      <ul id="stList" class="hidden"></ul>
+    </div>
+    <div id="favSt" class="row" style="margin-top:10px"></div>
+  </div>
+  <div class="row" style="justify-content:space-between;margin:4px 2px 10px">
+    <h2 id="stTitle" style="font-size:22px">–</h2>
+    <button id="depRefresh" class="chip">Aktualisieren</button>
+  </div>
+  <div id="depList"></div>
+</section>
+
+<!-- ZUG -->
+<section id="v-train" class="hidden">
+  <div class="card">
+    <h3 style="margin-bottom:10px">Zug suchen</h3>
+    <div class="row">
+      <select id="trEvu" style="flex:1 1 120px"></select>
+      <input id="trNr" type="number" inputmode="numeric" placeholder="Zugnummer, z.B. 712" style="flex:2 1 160px">
+      <input id="trDate" type="date" style="flex:1 1 150px">
+      <button id="trGo" class="btn red" style="flex:1 1 100px">Laden</button>
+    </div>
+    <p class="small mute" style="margin:8px 0 0">Daten gibt es für heute und höchstens 3 Tage voraus.</p>
+  </div>
+  <div class="card">
+    <h3 style="margin-bottom:8px">Meine Züge</h3>
+    <div id="myTrains" class="row"></div>
+  </div>
+</section>
+
+<!-- SAMMLUNG -->
+<style>
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:12px}
+.stats div{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px}
+.stats b{display:block;font-size:28px;line-height:1.1}
+.bar{display:flex;align-items:center;gap:8px;margin:6px 0;font-size:14px}
+.bar span:first-child{width:8.5em;flex:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bar i{display:block;height:14px;background:var(--red);border-radius:3px}
+.unit{display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid var(--line);font-size:15px}
+.unit:last-child{border:0}
+.ride{padding:10px 0;border-bottom:1px solid var(--line);font-size:14px}
+.ride:last-child{border:0}
+.ride button{background:none;border:0;color:var(--red);font-size:13px;padding:4px 0}
+</style>
+<section id="v-coll" class="hidden">
+  <div class="stats">
+    <div><b id="sRides">0</b><span class="small mute">Fahrten</span></div>
+    <div><b id="sUnits">0</b><span class="small mute">Fahrzeuge</span></div>
+    <div><b id="sTypes">0</b><span class="small mute">Baureihen</span></div>
+  </div>
+  <div class="card"><h3>Baureihen</h3><div id="cTypes" style="margin-top:8px"></div></div>
+  <div class="card">
+    <div class="row" style="justify-content:space-between"><h3>Fahrzeuge</h3><input id="cFilter" type="text" placeholder="Filter, z.B. 511" style="width:auto;flex:0 1 160px"></div>
+    <div id="cUnits" style="margin-top:6px"></div>
+  </div>
+  <div class="card"><h3>Fahrten</h3><div id="cRides" style="margin-top:6px"></div></div>
+  <div class="card">
+    <h3 style="margin-bottom:8px">Sichern</h3>
+    <div class="row">
+      <button id="expBtn" class="btn alt">Export (.json)</button>
+      <label class="btn alt" style="display:inline-flex;align-items:center">Import<input id="impIn" type="file" accept=".json,application/json" class="hidden"></label>
+    </div>
+    <p class="small mute" style="margin:8px 0 0">Die Sammlung liegt nur in diesem Browser. Ab und zu exportieren.</p>
+  </div>
+</section>
+
+<!-- EINSTELLUNGEN -->
+<section id="v-set" class="hidden">
+  <div class="card">
+    <h3 style="margin-bottom:8px">Verbindung</h3>
+    <label class="small mute" for="wUrl">Worker-URL</label>
+    <input id="wUrl" type="url" placeholder="https://zugformation.deinname.workers.dev">
+    <div class="row" style="margin-top:10px">
+      <button id="wSave" class="btn">Speichern</button>
+      <button id="wTest" class="btn alt">Verbindung testen</button>
+    </div>
+    <p id="wRes" class="small" style="margin:8px 0 0"></p>
+    <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--line)">
+      <label class="small mute" for="aKey">Oder ohne Worker: API-Key direkt (bleibt nur in diesem Browser)</label>
+      <input id="aKey" type="password" autocomplete="off" placeholder="API-Key">
+      <div class="row" style="margin-top:10px">
+        <button id="kSave" class="btn">Key speichern</button>
+        <button id="kTest" class="btn alt">Direkt testen</button>
+        <button id="kDel" class="btn alt">Key löschen</button>
+      </div>
+      <p id="kRes" class="small" style="margin:8px 0 0"></p>
+      <p class="small mute" style="margin:4px 0 0">Ist eine Worker-URL eingetragen, wird immer der Worker benutzt.</p>
+    </div>
+    <label class="row" style="margin-top:12px;gap:10px"><input id="demo" type="checkbox" style="width:22px;height:22px"> Demo-Modus (Beispieldaten, ohne API)</label>
+  </div>
+  <div class="card">
+    <h3 style="margin-bottom:8px">Perron-Helfer</h3>
+    <label class="small mute" for="myCls">Ich fahre meistens</label>
+    <select id="myCls"><option value="2">2. Klasse</option><option value="1">1. Klasse</option></select>
+    <p class="small mute" style="margin:8px 0 0">In der Abfahrtsliste steht dann direkt, in welchem Sektor deine Klasse hält.</p>
+  </div>
+  <div class="card small">
+    <h3 style="margin-bottom:8px">So richtest du den Worker ein</h3>
+    <ol style="padding-left:20px;margin:0">
+      <li>Gratis-Konto bei Cloudflare, dann <i>Workers &amp; Pages → Create → Worker</i>.</li>
+      <li><i>Edit code</i>, den Inhalt von <code>worker.js</code> einfügen, <i>Deploy</i>.</li>
+      <li><i>Settings → Variables and Secrets → Add</i>: Typ <i>Secret</i>, Name <code>OTD_KEY</code>, Wert = dein API-Key.</li>
+      <li>Optional Variable <code>ALLOWED_ORIGIN</code> = Adresse, unter der diese Seite läuft (z.B. <code>https://deinname.github.io</code>).</li>
+      <li>Die <code>…workers.dev</code>-Adresse oben eintragen und testen.</li>
+    </ol>
+    <p class="mute" style="margin:10px 0 0">Abfahrten: transport.opendata.ch. Formationen: opentransportdata.swiss (Train Formation Service).</p>
+  </div>
+</section>
+</main>
+
+<!-- DETAIL-SHEET -->
+<style>
+#sheet{position:fixed;inset:0;background:rgba(5,10,18,.55);z-index:20;display:flex;align-items:flex-end;justify-content:center}
+#sheet .in{background:var(--bg);width:100%;max-width:860px;max-height:92vh;overflow:auto;border-radius:16px 16px 0 0;padding:16px 14px calc(20px + env(safe-area-inset-bottom))}
+.shead{display:flex;justify-content:space-between;gap:10px;align-items:flex-start;margin-bottom:10px}
+.x{border:0;background:var(--second);color:#141a22;border-radius:999px;width:44px;height:44px;font-size:22px;flex:none}
+.sum{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.sum span{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px 9px;font-size:14px}
+.sum span b{margin-right:4px}
+.sum span.me{border-color:var(--red);box-shadow:inset 0 0 0 1px var(--red)}
+.train{overflow-x:auto;padding:4px 2px 8px;-webkit-overflow-scrolling:touch}
+.train .ct{display:flex;gap:3px;align-items:flex-end;min-width:min-content}
+.co{flex:none;width:64px;text-align:center}
+.co.nu{margin-left:10px}
+.co .sec{height:20px;font-weight:700;font-size:14px}
+.co .box{height:46px;border:2px solid var(--ink);border-radius:5px;background:var(--second);color:#141a22;display:flex;flex-direction:column;justify-content:center;font-weight:700;font-size:17px;position:relative}
+.co.c1 .box{background:linear-gradient(var(--first) 0 9px,var(--second) 9px)}
+.co.c12 .box{background:linear-gradient(90deg,var(--first) 0 50%,var(--second) 50%)}
+.co.cwr .box{background:var(--wr);color:#fff}
+.co.clk .box{background:var(--lk);color:#fff;font-size:13px}
+.co.cf{opacity:.25}
+.co.cx .box{border-style:dashed;opacity:.5}
+.co.closed .box{background:repeating-linear-gradient(45deg,var(--second) 0 6px,#aab3bf 6px 12px)}
+.co.headL .box{border-top-left-radius:18px;border-bottom-left-radius:8px}
+.co.headR .box{border-top-right-radius:18px;border-bottom-right-radius:8px}
+.co .ord{font-size:11px;font-weight:600;opacity:.75}
+.co .of{font-size:10px;line-height:1.2;color:var(--mute);margin-top:3px;min-height:24px}
+.co .ev{font-size:10px;color:var(--mute)}
+.mini{display:flex;gap:2px;align-items:flex-end;overflow:hidden}
+.mini .m{flex:none;width:15px;text-align:center}
+.mini .m s{display:block;text-decoration:none;font-size:10px;font-weight:700;height:13px;color:var(--ink)}
+.mini .m i{display:block;height:12px;border:1px solid var(--ink);border-radius:2px;background:var(--second)}
+.mini .m.c1 i{background:var(--first)}
+.mini .m.c12 i{background:linear-gradient(90deg,var(--first) 50%,var(--second) 50%)}
+.mini .m.cwr i{background:var(--wr)}
+.mini .m.clk i{background:var(--lk)}
+.mini .m.cf{opacity:.2}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:12px;color:var(--mute);font-weight:600}
+.scroll{overflow-x:auto}
+.save{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin-top:12px}
+.save label{display:flex;gap:10px;align-items:center;padding:6px 0;font-size:15px}
+.save input[type=checkbox]{width:22px;height:22px;flex:none}
+#toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--top);color:#fff;padding:12px 16px;border-radius:10px;z-index:30;max-width:92vw;font-size:15px;box-shadow:0 6px 20px rgba(0,0,0,.3)}
+</style>
+<div id="sheet" class="hidden"><div class="in" id="sheetIn"></div></div>
+<div id="toast" class="hidden"></div>
+
+<script>
+{
+// ---------- Grundlagen ----------
+var $ = function (id) { return document.getElementById(id); };
+function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+function g(o, p) { var a = p.split("."); for (var i = 0; i < a.length; i++) { if (o == null) return undefined; o = o[a[i]]; } return o; }
+function load(k, d) { try { var v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }
+function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+function pad(n) { return (n < 10 ? "0" : "") + n; }
+function ymd(d) { return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); }
+function today() { return ymd(new Date()); }
+function hm(iso) { if (!iso) return ""; var d = new Date(iso); return isNaN(d) ? "" : pad(d.getHours()) + ":" + pad(d.getMinutes()); }
+var OTD = "https://api.opentransportdata.swiss/formation/v2/";
+var EVUS = ["SBBP", "BLSP", "SOB", "THURBO", "RhB", "ZB", "MBC", "TPF", "TRN", "SZU", "VDBB", "OeBB"];
+var toastT;
+function toast(msg) { var t = $("toast"); t.textContent = msg; t.classList.remove("hidden"); clearTimeout(toastT); toastT = setTimeout(function () { t.classList.add("hidden"); }, 3500); }
+
+var S = {
+  worker: load("zf_worker", ""),
+  key: load("zf_key", ""),
+  demo: load("zf_demo", false),
+  cls: load("zf_cls", "2"),
+  favSt: load("zf_favst", [{ id: "8503000", name: "Zürich HB" }, { id: "8500218", name: "Olten" }]),
+  myTrains: load("zf_mytrains", []),
+  rides: load("zf_rides_v1", []),
+  station: load("zf_station", { id: "8503000", name: "Zürich HB" })
+};
+
+// ---------- Kurzstring-Parser (Fallback ohne Fahrzeugdaten) ----------
+function parseShort(s) {
+  var out = [], sector = "", inTrain = false, noLeft = false, i = 0;
+  while (i < s.length) {
+    var c = s.charAt(i);
+    if (c === "@") { sector = s.charAt(i + 1); i += 2; continue; }
+    if (c === "[") { inTrain = true; i++; continue; }
+    if (c === "]") { inTrain = false; i++; continue; }
+    if (c === "(") { noLeft = true; i++; continue; }
+    if (c === ")") { if (out.length) out[out.length - 1].noRight = true; i++; continue; }
+    if (c === "," || c === " ") { i++; continue; }
+    var j = i; while (j < s.length && ",[]()@".indexOf(s.charAt(j)) < 0) j++;
+    var tok = s.slice(i, j); i = j;
+    var m = /^([-<>=%]*)(.*)$/.exec(tok), status = m[1], rest = m[2];
+    var parts = rest.split("#"), head = parts[0].split(":");
+    out.push({ type: head[0], ord: head[1] ? parseInt(head[1], 10) : 0, offers: parts[1] ? parts[1].split(";") : [], status: status, sector: sector, inTrain: inTrain, noLeft: noLeft });
+    noLeft = false;
+  }
+  return out;
+}
+
+// ---------- Fahrzeugnummern ----------
+function evnInfo(vi) {
+  vi = vi || {};
+  var main = vi.parentEvn || vi.evn || "";
+  var d = String(main).replace(/\D/g, "");
+  var r = { key: main, full: main, short: "", type: prettyType(vi.typeCodeName) };
+  if (d.length === 12) {
+    var vn = d.slice(4, 11);
+    r.full = d.slice(0, 2) + " " + d.slice(2, 4) + " " + vn.charAt(0) + " " + vn.slice(1, 4) + " " + vn.slice(4) + "-" + d.charAt(11);
+    r.short = vn.slice(1, 4) + " " + vn.slice(4);
+    r.key = d;
+  }
+  return r;
+}
+function unitLabel(u) { var t = u.type || "", sh = u.short || u.full || "", m = /(\d{3})$/.exec(t); return m && sh.indexOf(m[1] + " ") === 0 ? t + " " + sh.slice(4) : (t + " " + sh).trim(); }
+function prettyType(t) { if (!t) return ""; return String(t).replace(/_\d+$/, "").replace(/^([A-Za-z]+)(\d)/, "$1 $2"); }
+
+// ---------- Formation aufbereiten ----------
+var CLSNAME = { "1": "1", "2": "2", "12": "1|2", "WR": "WR", "W1": "WR 1", "W2": "WR 2", "LK": "Lok", "D": "Gep.", "WL": "Schlaf", "CC": "Liege", "FA": "Fam.", "K": "Kino", "F": "", "X": "abg." };
+var OFFERNAME = { BHP: "Rollstuhl", BZ: "Business", FZ: "Familie", KW: "Kinderwagen", NF: "Niederflur", VH: "Velo", VR: "Velo (Res.)" };
+function clsKey(t) {
+  if (t === "1") return "c1"; if (t === "12") return "c12"; if (/^W[R12]$/.test(t)) return "cwr";
+  if (t === "LK" || t === "D") return "clk"; if (t === "F") return "cf"; if (t === "X") return "cx"; return "c2";
+}
+function vehicleCls(vp, vi) {
+  vp = vp || {}; var n1 = vp.number1class | 0, n2 = vp.number2class | 0, wr = vp.numberRestaurantSpace | 0;
+  if (wr > 0) return n1 ? "W1" : (n2 ? "W2" : "WR");
+  if (n1 && n2) return "12"; if (n1) return "1"; if (n2) return "2";
+  if ((vp.numberBeds | 0) > 0) return "WL";
+  var t = (vi && vi.typeCodeName) || "";
+  if (/^(Re|Ae|Ee|Am|Bm|Em|Lok)/i.test(t) || !t) return "LK";
+  return "D";
+}
+function vehicleOffers(vp) {
+  vp = vp || {}; var p = vp.pictoProperties || {}, o = [];
+  if (p.wheelchairPicto || g(vp, "accessibilityProperties.numberWheelchairSpaces") > 0) o.push("BHP");
+  if (p.businessZonePicto) o.push("BZ");
+  if (p.familyZonePicto) o.push("FZ");
+  if (p.strollerPicto) o.push("KW");
+  if (p.bikePicto || (vp.numberBikeHooks | 0) > 0) o.push("VH");
+  if (vp.lowFloorTrolley) o.push("NF");
+  return o;
+}
+function stopsOf(data) {
+  var fas = data.formationsAtScheduledStops || [];
+  if (fas.length) return fas.map(function (f) { var s = f.scheduledStop || {}; return { uic: g(s, "stopPoint.uic"), name: g(s, "stopPoint.name"), dep: g(s, "stopTime.departureTime"), arr: g(s, "stopTime.arrivalTime"), track: s.track, mods: s.stopModifications | 0, type: s.stopType }; });
+  var v = allVehicles(data)[0];
+  return v ? (v.formationVehicleAtScheduledStops || []).map(function (a) { return { uic: g(a, "stopPoint.uic"), name: g(a, "stopPoint.name"), dep: g(a, "stopTime.departureTime"), arr: g(a, "stopTime.arrivalTime"), track: a.track, mods: 0 }; }) : [];
+}
+function allVehicles(data) {
+  var out = [], seen = {};
+  (data.formations || []).forEach(function (f) { (f.formationVehicles || []).forEach(function (v) { var k = v.position + "|" + g(v, "vehicleIdentifier.evn"); if (!seen[k]) { seen[k] = 1; out.push(v); } }); });
+  out.sort(function (a, b) { return (a.position | 0) - (b.position | 0); });
+  return out;
+}
+function stopIndex(stops, uic) {
+  for (var i = 0; i < stops.length; i++) if (String(stops[i].uic) === String(uic)) return i;
+  return -1;
+}
+function buildView(data, uic) {
+  var stops = stopsOf(data), idx = stopIndex(stops, uic);
+  if (idx < 0) idx = 0;
+  var stop = stops[idx] || {}, suic = stop.uic;
+  var fas = (data.formationsAtScheduledStops || [])[idx];
+  var short = g(fas, "formationShort.formationShortString") || "";
+  var parsed = short ? parseShort(short) : [];
+  var byOrd = {}; parsed.forEach(function (p) { if (p.ord && p.inTrain) byOrd[p.ord] = p; });
+  var vs = allVehicles(data), coaches = [];
+  var anyAt = vs.some(function (v) { return (v.formationVehicleAtScheduledStops || []).some(function (a) { return String(g(a, "stopPoint.uic")) === String(suic); }); });
+  vs.forEach(function (v) {
+    var at = null;
+    (v.formationVehicleAtScheduledStops || []).forEach(function (a) { if (String(g(a, "stopPoint.uic")) === String(suic)) at = a; });
+    if (anyAt && !at) return;
+    var vp = v.vehicleProperties || {}, ev = evnInfo(v.vehicleIdentifier), pv = byOrd[v.number];
+    var c = { pos: v.position, ord: v.number | 0, cls: pv ? pv.type : vehicleCls(vp, v.vehicleIdentifier), offers: pv && pv.offers.length ? pv.offers : vehicleOffers(vp), sectors: at && at.sectors && at.sectors !== "N/A" ? at.sectors : "", closed: !!vp.closed || /^Geschlossen/.test(vp.trolleyStatus || "") || (pv && pv.status.indexOf("-") >= 0), ev: ev, s1: vp.number1class | 0, s2: vp.number2class | 0, status: vp.trolleyStatus };
+    coaches.push(c);
+  });
+  if (!coaches.length && parsed.length) {
+    parsed.forEach(function (p) { if (!p.inTrain && p.type !== "X") return; coaches.push({ pos: 0, ord: p.ord, cls: p.type, offers: p.offers, sectors: p.sector, closed: p.status.indexOf("-") >= 0, ev: { short: "", type: "", key: "" } }); });
+  } else if (coaches.length > 1) {
+    var f = coaches[0].sectors.charAt(0), l = coaches[coaches.length - 1].sectors.charAt(0);
+    if (f && l && f > l) coaches.reverse();
+  }
+  var w = [], m = stop.mods | 0;
+  function bit(n) { return (m & (1 << (n - 1))) !== 0; }
+  if (bit(12) || bit(22)) w.push("Fällt ab hier aus");
+  if (bit(9) || bit(10)) w.push("Formation geändert");
+  if (bit(15)) w.push("Weniger Wagen als geplant");
+  if (bit(17)) w.push("Speisewagen nicht verfügbar");
+  if (bit(18)) w.push("Familienwagen nicht verfügbar");
+  if (bit(16)) w.push("Rollstuhlplatz nicht verfügbar");
+  if (bit(6) || bit(8)) w.push("Gleisänderung");
+  if (coaches.some(function (c) { return c.closed; })) w.push("Wagen geschlossen");
+  return { stops: stops, idx: idx, stop: stop, coaches: coaches, short: short, warnings: w, meta: data.formations && data.formations[0] ? data.formations[0].metaInformation : null };
+}
+function secRange(list) {
+  var L = {}; list.forEach(function (s) { String(s || "").split(/[,\s]+/).forEach(function (x) { if (/^[A-Z]$/.test(x)) L[x] = 1; }); });
+  var a = Object.keys(L).sort(); if (!a.length) return "";
+  var parts = [], st = a[0], pr = a[0];
+  for (var i = 1; i <= a.length; i++) {
+    var c = a[i];
+    if (c && c.charCodeAt(0) === pr.charCodeAt(0) + 1) { pr = c; continue; }
+    parts.push(st === pr ? st : st + "–" + pr); st = pr = c;
+  }
+  return parts.join(", ");
+}
+var SUMDEF = [
+  { k: "1", label: "1. Kl.", t: function (c) { return /^(1|12|W1)$/.test(c.cls); } },
+  { k: "2", label: "2. Kl.", t: function (c) { return /^(2|12|W2)$/.test(c.cls); } },
+  { k: "WR", label: "Speisewagen", t: function (c) { return /^W[R12]$/.test(c.cls); } },
+  { k: "FZ", label: "Familie", t: function (c) { return c.offers.indexOf("FZ") >= 0; } },
+  { k: "VH", label: "Velo", t: function (c) { return c.offers.indexOf("VH") >= 0 || c.offers.indexOf("VR") >= 0; } },
+  { k: "BHP", label: "Rollstuhl", t: function (c) { return c.offers.indexOf("BHP") >= 0; } },
+  { k: "BZ", label: "Business", t: function (c) { return c.offers.indexOf("BZ") >= 0; } }
+];
+function summary(coaches) {
+  var out = [];
+  SUMDEF.forEach(function (d) { var r = secRange(coaches.filter(function (c) { return d.t(c) && !c.closed; }).map(function (c) { return c.sectors; })); if (r) out.push({ k: d.k, label: d.label, r: r }); });
+  return out;
+}
+
+// ---------- Darstellung ----------
+function secLabels(coaches) {
+  var last = "";
+  return coaches.map(function (c) { var s = c.sectors.charAt(0); var show = s && s !== last ? s : ""; if (s) last = s; return show; });
+}
+function miniHtml(v) {
+  if (!v.coaches.length) return "";
+  var labels = secLabels(v.coaches);
+  return '<div class="mini">' + v.coaches.map(function (c, i) { return '<div class="m ' + clsKey(c.cls) + '"><s>' + esc(labels[i]) + "</s><i></i></div>"; }).join("") + "</div>";
+}
+function unitStart(cs, i) {
+  if (i === 0) return false;
+  var k = function (j) { return cs[j] && cs[j].ev.key; }, a = k(i - 1), b = k(i);
+  return !!(a && b && a !== b && (a === k(i - 2) || b === k(i + 1)));
+}
+function trainHtml(v) {
+  if (!v.coaches.length) return '<p class="mute">Für diesen Halt sind keine Wagen hinterlegt.</p>';
+  var labels = secLabels(v.coaches), n = v.coaches.length;
+  return '<div class="train"><div class="ct">' + v.coaches.map(function (c, i) {
+    var k = clsKey(c.cls) + (unitStart(v.coaches, i) ? " nu" : "") + (c.closed ? " closed" : "") + (i === 0 && c.cls === "LK" ? " headL" : "") + (i === n - 1 && c.cls === "LK" ? " headR" : "");
+    var name = CLSNAME[c.cls] != null ? CLSNAME[c.cls] : c.cls;
+    return '<div class="co ' + k + '"><div class="sec">' + esc(labels[i]) + '</div><div class="box">' + esc(c.closed ? "zu" : name) + (c.ord ? '<span class="ord">' + c.ord + "</span>" : "") + '</div><div class="of">' + esc(c.offers.filter(function (o) { return o !== "NF"; }).map(function (o) { return OFFERNAME[o] || o; }).join(" · ")) + '</div><div class="ev">' + esc(c.ev.short) + "</div></div>";
+  }).join("") + "</div></div>";
+}
+function sumHtml(v) {
+  var s = summary(v.coaches);
+  if (!s.length) return "";
+  return '<div class="sum">' + s.map(function (x) { return '<span class="' + (x.k === S.cls ? "me" : "") + '"><b>' + esc(x.label) + "</b>Sektor " + esc(x.r) + "</span>"; }).join("") + "</div>";
+}
+
+// ---------- API ----------
+var fcache = {}, queue = [], active = 0;
+function pump() {
+  while (active < 2 && queue.length) {
+    var job = queue.shift(); active++;
+    job.fn().then(job.res, job.rej).then(function () { active--; pump(); });
+  }
+}
+function enqueue(fn) { return new Promise(function (res, rej) { queue.push({ fn: fn, res: res, rej: rej }); pump(); }); }
+function hasData(j) { return j && ((j.formationsAtScheduledStops && j.formationsAtScheduledStops.length) || (j.formations && j.formations.length && j.formations[0].formationVehicles && j.formations[0].formationVehicles.length)); }
+function fetchFormation(evu, date, nr) {
+  var key = evu + "|" + date + "|" + nr, hit = fcache[key];
+  if (hit && Date.now() - hit.t < (hit.miss ? 600000 : 180000)) return hit.p;
+  var p;
+  if (S.demo) p = Promise.resolve(demoFormation(evu, nr));
+  else if (!S.worker && !S.key) p = Promise.reject(new Error("Keine Worker-URL und kein Key eingetragen"));
+  else p = enqueue(function () {
+    var view = date === today() ? "full" : "vehicle";
+    var qs = "evu=" + encodeURIComponent(evu) + "&operationDate=" + date + "&trainNumber=" + encodeURIComponent(nr), req;
+    if (S.worker) req = fetch(S.worker.replace(/\/+$/, "") + "/?view=" + view + "&" + qs);
+    else req = fetch(OTD + (view === "full" ? "formations_full" : "formations_vehicle_based") + "?" + qs, { headers: { Authorization: "Bearer " + S.key } }).catch(function () { throw new Error("Direktaufruf blockiert – die API erlaubt wohl keine Browser-Aufrufe. Dann brauchst du den Worker."); });
+    return req.then(function (r) {
+      if (r.status === 404) return null;
+      return r.text().then(function (t) {
+        var j = null; try { j = JSON.parse(t); } catch (e) {}
+        if (!r.ok) throw new Error((j && (j.error || j.message)) || ("Fehler " + r.status));
+        return j;
+      });
+    });
+  });
+  var entry = { t: Date.now(), p: p };
+  fcache[key] = entry;
+  p.then(function (j) { if (!hasData(j)) entry.miss = true; }, function () { delete fcache[key]; });
+  return p;
+}
+function tryFormation(cands, date) {
+  var i = 0;
+  function next() {
+    if (i >= cands.length) return Promise.resolve(null);
+    var c = cands[i++];
+    return fetchFormation(c.evu, date, c.nr).then(function (j) { return hasData(j) ? { evu: c.evu, nr: c.nr, data: j } : next(); });
+  }
+  return next();
+}
+function guessEvu(op) {
+  var o = String(op || "").toUpperCase().replace(/[^A-ZÖ]/g, "");
+  if (/^SBB/.test(o)) return "SBBP"; if (/^BLS/.test(o)) return "BLSP"; if (/^SOB/.test(o)) return "SOB";
+  if (/^THU/.test(o)) return "THURBO"; if (/^RHB/.test(o)) return "RhB"; if (/^ZB/.test(o)) return "ZB";
+  if (/^MBC/.test(o)) return "MBC"; if (/^TPF/.test(o)) return "TPF"; if (/^TRN|^TRANSN/.test(o)) return "TRN";
+  if (/^SZU/.test(o)) return "SZU"; if (/^VDBB/.test(o)) return "VDBB"; if (/^(OEBB|ÖBB|OBB)/.test(o)) return "OeBB";
+  return "SBBP";
+}
+function candidates(e) {
+  var nrs = [], groups = String(e.name || "").match(/\d+/g) || [];
+  function add(x) { if (!x) return; x = String(parseInt(x, 10)); if (x !== "NaN" && x !== "0" && nrs.indexOf(x) < 0) nrs.push(x); }
+  if (groups.length) add(groups[groups.length - 1]);
+  groups.forEach(function (x) { if (x.length >= 3) add(x); });
+  add(String(e.number || "").replace(/\D/g, ""));
+  var evus = [guessEvu(e.operator)]; if (evus[0] !== "SBBP") evus.push("SBBP");
+  var out = []; nrs.slice(0, 2).forEach(function (n) { evus.forEach(function (ev) { out.push({ evu: ev, nr: n }); }); });
+  return out.slice(0, 4);
+}
+
+// ---------- Abfahrten ----------
+var deps = [], depTimer;
+function lineLabel(e) {
+  var cat = e.category || "", n = String(e.number || "");
+  return n && n.length <= 3 ? cat + n : (cat || (e.name || "").split(" ")[0]);
+}
+function renderFavSt() {
+  $("favSt").innerHTML = S.favSt.map(function (s, i) { return '<button class="chip' + (s.id === S.station.id ? " on" : "") + '" data-i="' + i + '">' + esc(s.name) + "</button>"; }).join("") +
+    (S.favSt.some(function (s) { return s.id === S.station.id; }) ? '<button class="chip" id="favDel">Favorit entfernen</button>' : '<button class="chip" id="favAdd">+ Favorit</button>');
+}
+function setStation(st) { S.station = st; save("zf_station", st); renderFavSt(); loadDeps(); }
+function loadDeps() {
+  $("stTitle").textContent = S.station.name;
+  $("depList").innerHTML = '<p class="mute">Lade Abfahrten…</p>';
+  var p = S.demo ? Promise.resolve(demoBoard()) : fetch("https://transport.opendata.ch/v1/stationboard?id=" + encodeURIComponent(S.station.id) + "&limit=20&transportations[]=train").then(function (r) { return r.json(); });
+  p.then(function (j) {
+    deps = (j.stationboard || []).map(function (e, i) { return { i: i, e: e, date: ymd(new Date(g(e, "stop.departure") || Date.now())), res: undefined }; });
+    renderDeps();
+    deps.slice(0, 12).forEach(loadDepFormation);
+  }).catch(function () { $("depList").innerHTML = '<div class="notice err">Abfahrten konnten nicht geladen werden.</div>'; });
+  clearTimeout(depTimer); depTimer = setTimeout(loadDeps, 90000);
+}
+function loadDepFormation(d) {
+  if (d.res !== undefined && d.res !== "err") return;
+  d.res = "load"; paintDep(d);
+  tryFormation(candidates(d.e), d.date).then(function (r) { d.res = r; paintDep(d); }, function (err) { d.res = "err"; d.err = err.message; paintDep(d); });
+}
+function depRow(d) {
+  var e = d.e, st = e.stop || {}, pl = g(st, "prognosis.platform"), trk = pl || st.platform || "";
+  return '<button class="dep" data-i="' + d.i + '"><div class="top"><span class="time">' + hm(st.departure) + "</span>" + (st.delay ? '<span class="delay">+' + st.delay + "</span>" : "") +
+    '<span class="line">' + esc(lineLabel(e)) + '</span><span class="dest">' + esc(e.to) + '</span><span class="trk' + (pl && pl !== st.platform ? " chg" : "") + '">' + (trk ? "Gl. " + esc(trk) : "") + '</span></div><div class="fo" id="fo' + d.i + '"></div></button>';
+}
+function renderDeps() {
+  $("depList").innerHTML = deps.length ? deps.map(depRow).join("") : '<p class="mute">Keine Zugsabfahrten gefunden.</p>';
+  deps.forEach(paintDep);
+}
+function paintDep(d) {
+  var el = $("fo" + d.i); if (!el) return;
+  if (d.res === undefined) { el.innerHTML = "Formation laden"; return; }
+  if (d.res === "load") { el.textContent = "Formation wird geladen…"; return; }
+  if (d.res === "err") { el.textContent = d.err || "Fehler"; return; }
+  if (!d.res) { el.textContent = "Keine Formation verfügbar (antippen, um Zugnummer zu prüfen)"; return; }
+  var v = buildView(d.res.data, S.station.id), mine = summary(v.coaches).filter(function (x) { return x.k === S.cls; })[0];
+  el.innerHTML = miniHtml(v) + (mine ? '<div class="hint">' + esc(mine.label) + ": Sektor " + esc(mine.r) + "</div>" : "") + (v.warnings.length ? '<div class="warn">' + esc(v.warnings.join(" · ")) + "</div>" : "");
+}
+
+// ---------- Detail ----------
+var cur = null;
+function openDetail(ctx) {
+  // ctx: {evu, nr, date, data, uic, label, to}
+  cur = ctx;
+  if (!ctx.data) { renderNoData(); }
+  else renderDetail();
+  $("sheet").classList.remove("hidden");
+  document.body.style.overflow = "hidden";
+}
+function closeDetail() { $("sheet").classList.add("hidden"); document.body.style.overflow = ""; cur = null; }
+function headHtml(sub) {
+  var c = cur;
+  return '<div class="shead"><div><h2 style="font-size:22px">' + esc(c.label || ("Zug " + c.nr)) + (c.to ? " → " + esc(c.to) : "") + '</h2><div class="small mute">' + esc(sub) + '</div></div><button class="x" data-act="close" aria-label="Schliessen">×</button></div>';
+}
+function renderNoData() {
+  var c = cur;
+  $("sheetIn").innerHTML = headHtml("Keine Formation gefunden") +
+    '<div class="card"><p style="margin-top:0">Für diese Abfahrt kam keine Formation zurück. Oft stimmt die Zugnummer oder die Bahn (EVU) nicht. Hier anpassen:</p><div class="row"><select id="dEvu" style="flex:1 1 120px">' + EVUS.map(function (e) { return "<option" + (e === c.evu ? " selected" : "") + ">" + e + "</option>"; }).join("") + '</select><input id="dNr" type="number" inputmode="numeric" value="' + esc(c.nr || "") + '" placeholder="Zugnummer" style="flex:2 1 140px"><button class="btn red" data-act="retry">Laden</button></div><p class="small mute">Rohdaten Abfahrt: ' + esc(c.raw || "") + "</p></div>";
+}
+function renderDetail() {
+  var c = cur, v = buildView(c.data, c.uic), opts = v.stops.map(function (s, i) { return "<option value=\"" + i + "\"" + (i === v.idx ? " selected" : "") + ">" + esc((hm(s.dep) || hm(s.arr)) + "  " + (s.name || s.uic)) + "</option>"; }).join("");
+  var meta = v.meta ? [v.meta.numberVehicles ? v.meta.numberVehicles + " Fahrzeuge" : "", v.meta.length ? Math.round(v.meta.length) + " m" : "", v.meta.numberSeats ? v.meta.numberSeats + " Sitzplätze" : ""].filter(Boolean).join(" · ") : "";
+  var isFav = S.myTrains.some(function (t) { return t.evu === c.evu && String(t.nr) === String(c.nr); });
+  var rows = v.coaches.map(function (x, i) {
+    return "<tr><td>" + (i + 1) + "</td><td>" + (x.ord || "") + "</td><td>" + esc(CLSNAME[x.cls] != null ? CLSNAME[x.cls] : x.cls) + "</td><td>" + esc(x.ev.type) + "<br><span class=\"small mute\">" + esc(x.ev.full || "") + "</span></td><td>" + esc(x.sectors) + "</td><td>" + (x.s1 || x.s2 ? (x.s1 || 0) + " / " + (x.s2 || 0) : "") + "</td><td>" + esc(x.offers.map(function (o) { return OFFERNAME[o] || o; }).join(", ")) + (x.closed ? " <b>geschlossen</b>" : "") + "</td></tr>";
+  }).join("");
+  $("sheetIn").innerHTML = headHtml("Zug " + c.nr + " · " + c.evu + " · " + c.date + (meta ? " · " + meta : "")) +
+    '<div class="row"><select id="dStop" style="flex:2 1 200px">' + opts + '</select><div style="flex:1 1 80px;font-weight:700;font-size:18px">' + (v.stop.track && v.stop.track !== "N/A" ? "Gleis " + esc(v.stop.track) : "") + "</div></div>" +
+    (v.warnings.length ? '<div class="notice" style="margin:10px 0 0">' + esc(v.warnings.join(" · ")) + "</div>" : "") +
+    sumHtml(v) + trainHtml(v) +
+    '<div class="scroll"><table><thead><tr><th>#</th><th>Nr.</th><th>Kl.</th><th>Fahrzeug</th><th>Sektor</th><th>Sitze 1/2</th><th>Merkmale</th></tr></thead><tbody>' + rows + "</tbody></table></div>" +
+    (v.short ? '<p class="small mute" style="word-break:break-all">Kurzstring: ' + esc(v.short) + "</p>" : "") +
+    '<div class="row" style="margin-top:12px"><button class="btn red" data-act="ride">Als gefahren speichern</button><button class="btn alt" data-act="fav">' + (isFav ? "Aus Meine Züge entfernen" : "Zu Meine Züge") + "</button></div><div id=\"saveBox\"></div>";
+}
+function unitsOf(data) {
+  var map = {}, order = [];
+  allVehicles(data).forEach(function (v) { var e = evnInfo(v.vehicleIdentifier); if (!e.key) return; if (!map[e.key]) { map[e.key] = { key: e.key, full: e.full, short: e.short, type: e.type }; order.push(e.key); } });
+  return order.map(function (k) { return map[k]; });
+}
+function renderSaveBox() {
+  var c = cur, units = unitsOf(c.data), stops = stopsOf(c.data), v = buildView(c.data, c.uic);
+  var known = knownUnits();
+  var so = function (sel) { return stops.map(function (s, i) { return "<option value=\"" + i + "\"" + (i === sel ? " selected" : "") + ">" + esc(s.name || s.uic) + "</option>"; }).join(""); };
+  $("saveBox").innerHTML = '<div class="save"><div class="row"><div style="flex:1 1 140px"><span class="small mute">Von</span><select id="rFrom">' + so(v.idx) + '</select></div><div style="flex:1 1 140px"><span class="small mute">Nach</span><select id="rTo">' + so(stops.length - 1) + "</select></div></div>" +
+    '<p class="small mute" style="margin:10px 0 2px">In welchen Fahrzeugen sassest du? (bei Doppeltraktion nur deine Einheit lassen)</p>' +
+    (units.length ? units.map(function (u, i) { return '<label><input type="checkbox" class="rU" value="' + i + '" checked> ' + esc(unitLabel(u) || "Fahrzeug") + (known[u.key] ? "" : ' <b style="color:var(--red)">neu</b>') + "</label>"; }).join("") : '<p class="small">Keine Fahrzeugnummern in den Daten.</p>') +
+    '<button class="btn red" data-act="rideSave" style="margin-top:8px">Speichern</button></div>';
+  cur.units = units; cur.stopsList = stops;
+}
+function knownUnits() { var k = {}; S.rides.forEach(function (r) { (r.units || []).forEach(function (u) { k[u.key] = 1; }); }); return k; }
+function saveRide() {
+  var c = cur, picked = [], known = knownUnits();
+  Array.prototype.forEach.call(document.querySelectorAll(".rU"), function (b) { if (b.checked) picked.push(c.units[+b.value]); });
+  var f = c.stopsList[+$("rFrom").value] || {}, t = c.stopsList[+$("rTo").value] || {};
+  S.rides.unshift({ id: Date.now(), date: c.date, evu: c.evu, nr: String(c.nr), label: c.label || "", from: f.name || "", to: t.name || "", units: picked });
+  save("zf_rides_v1", S.rides);
+  var fresh = picked.filter(function (u) { return !known[u.key]; });
+  toast(fresh.length ? fresh.length + " neue" + (fresh.length === 1 ? "s Fahrzeug: " : " Fahrzeuge: ") + fresh.map(unitLabel).join(", ") : "Fahrt gespeichert");
+  $("saveBox").innerHTML = "";
+  renderColl();
+}
+
+// ---------- Zug-Tab ----------
+function renderMyTrains() {
+  $("myTrains").innerHTML = S.myTrains.length ? S.myTrains.map(function (t, i) { return '<button class="chip" data-i="' + i + '">' + esc((t.label ? t.label + " · " : "") + t.nr) + ' <span class="mute">' + esc(t.evu) + "</span></button>"; }).join("") : '<p class="small mute" style="margin:0">Noch keine. Öffne einen Zug und tippe auf «Zu Meine Züge», z.B. deinen Schulzug.</p>';
+}
+function openTrain(evu, nr, date, label, uic) {
+  toast("Lade Zug " + nr + "…");
+  fetchFormation(evu, date, String(nr)).then(function (j) {
+    $("toast").classList.add("hidden");
+    openDetail({ evu: evu, nr: nr, date: date, data: hasData(j) ? j : null, uic: uic || null, label: label || "", raw: "" });
+  }, function (e) { toast(e.message); });
+}
+
+// ---------- Sammlung ----------
+function renderColl() {
+  var units = {}, types = {};
+  S.rides.forEach(function (r) { (r.units || []).forEach(function (u) { var x = units[u.key] || (units[u.key] = { u: u, n: 0, last: r.date }); x.n++; if (r.date > x.last) x.last = r.date; }); });
+  var list = Object.keys(units).map(function (k) { return units[k]; });
+  list.forEach(function (x) { var t = x.u.type || "Unbekannt"; types[t] = (types[t] || 0) + 1; });
+  $("sRides").textContent = S.rides.length; $("sUnits").textContent = list.length; $("sTypes").textContent = Object.keys(types).length;
+  var tl = Object.keys(types).map(function (k) { return [k, types[k]]; }).sort(function (a, b) { return b[1] - a[1]; }), mx = tl.length ? tl[0][1] : 1;
+  $("cTypes").innerHTML = tl.length ? tl.map(function (t) { return '<div class="bar"><span>' + esc(t[0]) + '</span><i style="width:' + Math.max(4, t[1] / mx * 70) + '%"></i><span>' + t[1] + "</span></div>"; }).join("") : '<p class="small mute">Noch leer. Öffne einen Zug und speichere ihn als gefahren.</p>';
+  var f = $("cFilter").value.trim().toLowerCase();
+  list.sort(function (a, b) { return b.n - a.n || (a.u.type + a.u.short).localeCompare(b.u.type + b.u.short); });
+  $("cUnits").innerHTML = list.filter(function (x) { return !f || (x.u.type + " " + x.u.short + " " + x.u.full).toLowerCase().indexOf(f) >= 0; }).map(function (x) { return '<div class="unit"><div><b>' + esc(unitLabel(x.u)) + '</b><br><span class="small mute">' + esc(x.u.full) + '</span></div><div style="text-align:right"><b>' + x.n + '×</b><br><span class="small mute">' + esc(x.last) + "</span></div></div>"; }).join("") || '<p class="small mute">–</p>';
+  $("cRides").innerHTML = S.rides.slice(0, 60).map(function (r) { return '<div class="ride"><b>' + esc(r.date) + "</b> " + esc(r.label || "") + " " + esc(r.nr) + " · " + esc(r.from) + " → " + esc(r.to) + '<br><span class="mute">' + esc((r.units || []).map(unitLabel).join(", ")) + '</span> <button data-del="' + r.id + '">löschen</button></div>'; }).join("") || '<p class="small mute">–</p>';
+}
+
+// ---------- Demo ----------
+var DEMO_ST = [["Zürich HB", 8503000], ["Olten", 8500218], ["Aarau", 8502113], ["Bern", 8507000], ["Basel SBB", 8500010], ["Luzern", 8505000]];
+function demoBoard() {
+  var now = new Date(), list = [], dest = ["Bern", "Basel SBB", "Luzern", "Olten", "Aarau", "Brugg AG", "Genève-Aéroport", "Chur"], cats = [["IC", "1", 712], ["IR", "16", 2066], ["S", "12", 18245], ["IC", "5", 1514], ["IR", "36", 2268], ["RE", "", 4766], ["IC", "3", 566], ["S", "3", 18338]];
+  for (var i = 0; i < 8; i++) { var d = new Date(now.getTime() + (i * 7 + 3) * 60000); var c = cats[i]; list.push({ name: c[0] + " " + c[2], category: c[0], number: c[1], operator: "SBB", to: dest[i], stop: { departure: d.toISOString(), delay: i === 2 ? 3 : 0, platform: String(3 + i), prognosis: { platform: i === 4 ? "9" : null } } }); }
+  return { stationboard: list };
+}
+function demoFormation(evu, nr) {
+  nr = parseInt(nr, 10) || 1; var kiss = nr % 2 === 0;
+  var stops = DEMO_ST.slice(); if (!stops.some(function (s) { return String(s[1]) === String(S.station.id); })) stops.splice(1, 0, [S.station.name, +S.station.id]);
+  var t0 = Date.now(), secs = "ABCDEFG";
+  var veh = [];
+  if (kiss) {
+    [47, 62].forEach(function (u, ui) {
+      for (var k = 0; k < 6; k++) veh.push({ type: "RABe511_1", parent: "94850511" + ("00" + u).slice(-3) + "0", n1: k === 0 ? 40 : (k === 1 ? 20 : 0), n2: k === 0 ? 0 : (k === 1 ? 30 : 90), bike: k === 5, fam: k === 3, wc: k === 2, ord: ui * 6 + k + 1 });
+    });
+  } else {
+    veh.push({ type: "Re460", evn: "918544600" + (nr % 90 + 10) + "1", loco: true });
+    for (var c = 0; c < 9; c++) veh.push({ type: c < 2 ? "A_IC2000" : (c === 4 ? "WRA_IC2000" : "B_IC2000"), evn: "50850" + (c < 2 ? "1" : "2") + "33" + (100 + c * 7 + nr % 50) + String(c % 9), n1: c < 2 || c === 4 ? (c === 4 ? 30 : 100) : 0, n2: c >= 2 && c !== 4 ? 110 : 0, wr: c === 4 ? 40 : 0, bike: c === 8, fam: c === 6, wc: c === 3, ord: c + 1 });
+  }
+  var per = Math.ceil(veh.length / 6);
+  var formationVehicles = veh.map(function (v, i) {
+    var sec = secs.charAt(Math.min(6, Math.floor(i / per)));
+    return {
+      position: i + 1, number: v.loco ? 0 : v.ord,
+      vehicleIdentifier: { typeCodeName: v.type, evn: v.parent ? "0000" + v.parent.slice(4, 11) + "-0" : v.evn.slice(0, 11) + "-" + v.evn.slice(11), parentEvn: v.parent ? v.parent.slice(0, 11) + "-" + v.parent.slice(11) : "" },
+      vehicleProperties: { number1class: v.n1 || 0, number2class: v.n2 || 0, numberRestaurantSpace: v.wr || 0, numberBikeHooks: v.bike ? 6 : 0, lowFloorTrolley: kiss, closed: !kiss && i === 7 && nr % 3 === 0, pictoProperties: { bikePicto: !!v.bike, familyZonePicto: !!v.fam, wheelchairPicto: !!v.wc } },
+      formationVehicleAtScheduledStops: stops.map(function (s, si) { return { stopPoint: { uic: s[1], name: s[0] }, track: String(3 + si), sectors: sec }; })
+    };
+  });
+  return {
+    formationsAtScheduledStops: stops.map(function (s, si) { return { scheduledStop: { stopPoint: { uic: s[1], name: s[0] }, stopTime: { departureTime: new Date(t0 + si * 1500000).toISOString() }, track: String(3 + si), stopModifications: si === 1 && nr % 3 === 0 ? 512 : 0 }, formationShort: { formationShortString: "" } }; }),
+    formations: [{ metaInformation: { numberVehicles: veh.length, length: kiss ? 300 : 260, numberSeats: kiss ? 650 : 900 }, formationVehicles: formationVehicles }]
+  };
+}
+
+// ---------- Ereignisse ----------
+function showTab(t) {
+  Array.prototype.forEach.call(document.querySelectorAll("#tabs button"), function (b) { b.classList.toggle("on", b.getAttribute("data-t") === t); });
+  ["dep", "train", "coll", "set"].forEach(function (x) { $("v-" + x).classList.toggle("hidden", x !== t); });
+  if (t === "coll") renderColl();
+  if (t === "train") renderMyTrains();
+}
+$("tabs").addEventListener("click", function (e) { var b = e.target.closest("button"); if (b) showTab(b.getAttribute("data-t")); });
+
+var sugT;
+$("stIn").addEventListener("input", function () {
+  var q = this.value.trim(); clearTimeout(sugT);
+  if (q.length < 2) { $("stList").classList.add("hidden"); return; }
+  sugT = setTimeout(function () {
+    var p = S.demo ? Promise.resolve({ stations: DEMO_ST.filter(function (s) { return s[0].toLowerCase().indexOf(q.toLowerCase()) >= 0; }).map(function (s) { return { id: String(s[1]), name: s[0] }; }) }) : fetch("https://transport.opendata.ch/v1/locations?type=station&query=" + encodeURIComponent(q)).then(function (r) { return r.json(); });
+    p.then(function (j) {
+      var st = (j.stations || []).filter(function (s) { return s.id; }).slice(0, 8);
+      $("stList").innerHTML = st.map(function (s) { return '<li data-id="' + esc(s.id) + '">' + esc(s.name) + "</li>"; }).join("");
+      $("stList").classList.toggle("hidden", !st.length);
+    }).catch(function () {});
+  }, 300);
+});
+$("stList").addEventListener("click", function (e) {
+  var li = e.target.closest("li"); if (!li) return;
+  $("stList").classList.add("hidden"); $("stIn").value = ""; $("stIn").blur();
+  setStation({ id: li.getAttribute("data-id"), name: li.textContent });
+});
+$("favSt").addEventListener("click", function (e) {
+  var b = e.target.closest("button"); if (!b) return;
+  if (b.id === "favAdd") { S.favSt.push(S.station); save("zf_favst", S.favSt); renderFavSt(); return; }
+  if (b.id === "favDel") { S.favSt = S.favSt.filter(function (s) { return s.id !== S.station.id; }); save("zf_favst", S.favSt); renderFavSt(); return; }
+  setStation(S.favSt[+b.getAttribute("data-i")]);
+});
+$("depRefresh").addEventListener("click", loadDeps);
+$("depList").addEventListener("click", function (e) {
+  var b = e.target.closest(".dep"); if (!b) return;
+  var d = deps[+b.getAttribute("data-i")];
+  if (d.res === undefined || d.res === "err") { loadDepFormation(d); return; }
+  if (d.res === "load") return;
+  var cands = candidates(d.e), base = { date: d.date, uic: S.station.id, label: lineLabel(d.e), to: d.e.to, raw: [d.e.name, d.e.category, d.e.number, d.e.operator].filter(Boolean).join(" | ") };
+  if (d.res) openDetail(Object.assign(base, { evu: d.res.evu, nr: d.res.nr, data: d.res.data }));
+  else openDetail(Object.assign(base, { evu: (cands[0] || {}).evu || "SBBP", nr: (cands[0] || {}).nr || "", data: null }));
+});
+
+$("sheet").addEventListener("click", function (e) {
+  if (e.target.id === "sheet") { closeDetail(); return; }
+  var b = e.target.closest("[data-act]"); if (!b) return;
+  var a = b.getAttribute("data-act");
+  if (a === "close") closeDetail();
+  if (a === "retry") { var evu = $("dEvu").value, nr = $("dNr").value.trim(); if (!nr) return; fetchFormation(evu, cur.date, nr).then(function (j) { if (hasData(j)) { cur.evu = evu; cur.nr = nr; cur.data = j; renderDetail(); } else toast("Auch damit keine Daten."); }, function (er) { toast(er.message); }); }
+  if (a === "fav") {
+    var i = -1; S.myTrains.forEach(function (t, k) { if (t.evu === cur.evu && String(t.nr) === String(cur.nr)) i = k; });
+    if (i >= 0) S.myTrains.splice(i, 1); else S.myTrains.push({ evu: cur.evu, nr: String(cur.nr), label: cur.label || "", uic: cur.uic || null });
+    save("zf_mytrains", S.myTrains); renderDetail(); renderMyTrains();
+  }
+  if (a === "ride") renderSaveBox();
+  if (a === "rideSave") saveRide();
+});
+$("sheet").addEventListener("change", function (e) {
+  if (e.target.id === "dStop") { var s = stopsOf(cur.data)[+e.target.value]; cur.uic = s ? s.uic : null; renderDetail(); }
+});
+document.addEventListener("keydown", function (e) { if (e.key === "Escape" && cur) closeDetail(); });
+
+$("trGo").addEventListener("click", function () { var nr = $("trNr").value.trim(); if (!nr) { $("trNr").focus(); return; } openTrain($("trEvu").value, nr, $("trDate").value || today(), "", null); });
+$("trNr").addEventListener("keydown", function (e) { if (e.key === "Enter") $("trGo").click(); });
+$("myTrains").addEventListener("click", function (e) { var b = e.target.closest("button"); if (!b) return; var t = S.myTrains[+b.getAttribute("data-i")]; openTrain(t.evu, t.nr, today(), t.label, t.uic); });
+
+$("cFilter").addEventListener("input", renderColl);
+$("cRides").addEventListener("click", function (e) { var id = e.target.getAttribute("data-del"); if (!id) return; S.rides = S.rides.filter(function (r) { return String(r.id) !== id; }); save("zf_rides_v1", S.rides); renderColl(); });
+$("expBtn").addEventListener("click", function () {
+  var blob = new Blob([JSON.stringify({ app: "zugformation", version: 1, rides: S.rides, myTrains: S.myTrains, favSt: S.favSt }, null, 1)], { type: "application/json" });
+  var a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "zugformation-sammlung-" + today() + ".json"; document.body.appendChild(a); a.click(); a.remove();
+});
+$("impIn").addEventListener("change", function () {
+  var f = this.files[0]; if (!f) return; var rd = new FileReader();
+  rd.onload = function () {
+    try {
+      var j = JSON.parse(rd.result), have = {}; S.rides.forEach(function (r) { have[r.id] = 1; });
+      var add = (j.rides || []).filter(function (r) { return r && r.id && !have[r.id]; });
+      S.rides = S.rides.concat(add).sort(function (a, b) { return b.id - a.id; }); save("zf_rides_v1", S.rides);
+      if (j.myTrains && !S.myTrains.length) { S.myTrains = j.myTrains; save("zf_mytrains", S.myTrains); }
+      renderColl(); toast(add.length + " Fahrten importiert");
+    } catch (e) { toast("Datei nicht lesbar"); }
+  };
+  rd.readAsText(f); this.value = "";
+});
+
+$("wUrl").value = S.worker; $("demo").checked = !!S.demo; $("myCls").value = S.cls;
+$("wSave").addEventListener("click", function () { S.worker = $("wUrl").value.trim(); save("zf_worker", S.worker); fcache = {}; hint(); toast("Gespeichert"); loadDeps(); });
+$("wTest").addEventListener("click", function () {
+  var u = $("wUrl").value.trim().replace(/\/+$/, ""); if (!u) return;
+  $("wRes").textContent = "Teste…";
+  fetch(u + "/health").then(function (r) { return r.text().then(function (t) { $("wRes").textContent = r.ok ? "Verbindung ok: " + t.slice(0, 60) : "Fehler " + r.status + ": " + t.slice(0, 120); }); }).catch(function () { $("wRes").textContent = "Worker nicht erreichbar (URL oder ALLOWED_ORIGIN prüfen)"; });
+});
+$("demo").addEventListener("change", function () { S.demo = this.checked; save("zf_demo", S.demo); fcache = {}; hint(); loadDeps(); });
+$("myCls").addEventListener("change", function () { S.cls = this.value; save("zf_cls", S.cls); deps.forEach(paintDep); });
+function hint() { $("setupHint").classList.toggle("hidden", !!(S.worker || S.key || S.demo)); }
+$("aKey").value = S.key;
+$("kSave").addEventListener("click", function () { S.key = $("aKey").value.trim(); save("zf_key", S.key); fcache = {}; hint(); toast(S.key ? "Key gespeichert" : "Key leer"); loadDeps(); });
+$("kDel").addEventListener("click", function () { S.key = ""; $("aKey").value = ""; try { localStorage.removeItem("zf_key"); } catch (e) {} fcache = {}; hint(); toast("Key gelöscht"); });
+$("kTest").addEventListener("click", function () {
+  var k = $("aKey").value.trim(); if (!k) { $("kRes").textContent = "Zuerst Key eintragen."; return; }
+  $("kRes").textContent = "Teste…";
+  var d = new Date(), q = "formations_stop_based?evu=SBBP&operationDate=" + today() + "&trainNumber=712";
+  fetch(OTD + q, { headers: { Authorization: "Bearer " + k } }).then(function (r) {
+    $("kRes").textContent = r.status === 401 || r.status === 403 ? "Die API antwortet, lehnt den Key aber ab (Fehler " + r.status + "). Key prüfen." : "Direkt geht: die API antwortet dem Browser (Status " + r.status + "). Du brauchst keinen Worker.";
+  }).catch(function () { $("kRes").textContent = "Blockiert: Die API erlaubt keine direkten Aufrufe aus dem Browser. Du brauchst den Worker."; });
+});
+
+$("trEvu").innerHTML = EVUS.map(function (e) { return "<option>" + e + "</option>"; }).join("");
+var td = new Date(), mx = new Date(td.getTime() + 3 * 86400000);
+$("trDate").value = today(); $("trDate").min = today(); $("trDate").max = ymd(mx);
+hint(); renderFavSt(); loadDeps();
+}
+</script>
+</body>
+</html>
